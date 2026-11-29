@@ -6,11 +6,16 @@ import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderItem
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject.ShopOrderDO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.OrderPricingDTO;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface IShopOrderService extends IService<ShopOrderDO> {
 
     ShopOrderDO getByCode(String code);
+
+    ShopOrderDO getByCodeForUpdate(String code);
+
+    void markPaid(Long orderId, LocalDateTime paidAt);
 
     OrderPricingDTO calculatePrice(List<OrderItemReqDTO> requestedItems);
 

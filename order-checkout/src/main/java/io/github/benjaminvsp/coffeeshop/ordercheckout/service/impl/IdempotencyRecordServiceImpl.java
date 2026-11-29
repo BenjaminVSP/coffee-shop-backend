@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.common.enums.ErrorCode;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.common.exception.BusinessException;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.CreateOrderRequest;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.ExecutePaymentRequest;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.ExecutePaymentResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject.IdempotencyRecordDO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.mapper.IdempotencyRecordMapper;
@@ -30,6 +32,7 @@ public class IdempotencyRecordServiceImpl extends ServiceImpl<IdempotencyRecordM
         implements IIdempotencyRecordService {
 
     private static final String CREATE_ORDER = "CREATE_ORDER";
+    private static final String EXECUTE_PAYMENT = "EXECUTE_PAYMENT";
 
     private static final int MAX_RESPONSE_BYTES = 65_535;
 
@@ -50,54 +53,88 @@ public class IdempotencyRecordServiceImpl extends ServiceImpl<IdempotencyRecordM
         List<List<Object>> items = request.getItems().stream()
                 .map(item -> List.<Object>of(item.getItemId(), item.getQuantity()))
                 .toList();
-        byte[] payload = jsonMapper.writeValueAsBytes(List.of(request.getCustomerName(), items));
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(payload);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
+        return hashPayload(List.of(request.getCustomerName(), items));
     }
 
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Optional<OrderResponse> findCreateOrderReplay(String idempotencyKey, byte[] requestHash) {
-        IdempotencyRecordDO record = getByOperationAndKey(CREATE_ORDER, idempotencyKey);
+        return findReplay(CREATE_ORDER, idempotencyKey, requestHash, HttpStatus.CREATED, OrderResponse.class);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveCreateOrderResult(String idempotencyKey, byte[] requestHash, Long orderId, OrderResponse response) {
+        saveResult(CREATE_ORDER, idempotencyKey, requestHash, orderId, HttpStatus.CREATED, response);
+    }
+
+    @Override
+    public byte[] calculatePaymentRequestHash(String orderId, ExecutePaymentRequest request) {
+        return hashPayload(List.of(orderId, request.getOutcome().name()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ExecutePaymentResponse> findExecutePaymentReplay(String idempotencyKey, byte[] requestHash) {
+        // Joins the payment transaction when rechecking after the order locking read.
+        return findReplay(EXECUTE_PAYMENT, idempotencyKey, requestHash, HttpStatus.OK, ExecutePaymentResponse.class);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveExecutePaymentResult(String idempotencyKey, byte[] requestHash, Long orderId,
+            ExecutePaymentResponse response) {
+        saveResult(EXECUTE_PAYMENT, idempotencyKey, requestHash, orderId, HttpStatus.OK, response);
+    }
+
+    private byte[] hashPayload(Object payload) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(jsonMapper.writeValueAsBytes(payload));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    private <T> Optional<T> findReplay(String operation, String idempotencyKey, byte[] requestHash,
+            HttpStatus status, Class<T> responseType) {
+        IdempotencyRecordDO record = getByOperationAndKey(operation, idempotencyKey);
         if (record == null) {
             return Optional.empty();
         }
         if (!Arrays.equals(record.getRequestHash(), requestHash)) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         }
-        if (!Objects.equals(record.getHttpStatus(), HttpStatus.CREATED.value())) {
-            throw new IllegalStateException("Invalid create-order response status");
+        if (!Objects.equals(record.getHttpStatus(), status.value())) {
+            throw new IllegalStateException("Invalid replay response status");
         }
         // Retain the original response offset instead of converting UTC+8 timestamps to UTC.
-        OrderResponse response = jsonMapper.readerFor(OrderResponse.class)
+        T response = jsonMapper.readerFor(responseType)
                 .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
                 .readValue(record.getResponseBody());
         if (response == null) {
-            throw new IllegalStateException("Missing create-order response snapshot");
+            throw new IllegalStateException("Missing response snapshot");
         }
         return Optional.of(response);
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void saveCreateOrderResult(String idempotencyKey, byte[] requestHash, Long orderId, OrderResponse response) {
+    private void saveResult(String operation, String idempotencyKey, byte[] requestHash, Long orderId,
+            HttpStatus status, Object response) {
         String responseBody = jsonMapper.writeValueAsString(response);
         if (responseBody.getBytes(StandardCharsets.UTF_8).length > MAX_RESPONSE_BYTES) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST,
-                    Map.of("fields", Map.of("items", List.of("Order is too large."))));
+            Map<String, Object> details = CREATE_ORDER.equals(operation)
+                    ? Map.of("fields", Map.of("items", List.of("Order is too large.")))
+                    : Map.of("fields", Map.of("order", List.of("Payment response is too large.")));
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, details);
         }
         IdempotencyRecordDO record = new IdempotencyRecordDO();
-        record.setOperation(CREATE_ORDER);
+        record.setOperation(operation);
         record.setIdempotencyKey(idempotencyKey);
         record.setRequestHash(requestHash);
         record.setOrderId(orderId);
-        record.setHttpStatus(HttpStatus.CREATED.value());
+        record.setHttpStatus(status.value());
         record.setResponseBody(responseBody);
         if (!save(record)) {
-            throw new IllegalStateException("Order replay record could not be saved");
+            throw new IllegalStateException("Replay record could not be saved");
         }
     }
 }

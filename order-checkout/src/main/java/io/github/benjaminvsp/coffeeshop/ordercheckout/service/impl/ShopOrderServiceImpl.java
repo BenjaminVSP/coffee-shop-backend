@@ -21,6 +21,7 @@ import io.github.benjaminvsp.coffeeshop.ordercheckout.service.converter.OrderPri
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.AppliedComboOfferDTO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.OrderLineDTO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.OrderPricingDTO;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +53,30 @@ public class ShopOrderServiceImpl extends ServiceImpl<ShopOrderMapper, ShopOrder
                 .eq(ShopOrderDO::getDeleted, DeleteStatus.NOT_DELETED.getValue())
                 .eq(ShopOrderDO::getCode, code)
                 .one();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ShopOrderDO getByCodeForUpdate(String code) {
+        return lambdaQuery()
+                .eq(ShopOrderDO::getDeleted, DeleteStatus.NOT_DELETED.getValue())
+                .eq(ShopOrderDO::getCode, code)
+                .last("FOR UPDATE")
+                .one();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markPaid(Long orderId, LocalDateTime paidAt) {
+        if (!lambdaUpdate()
+                .eq(ShopOrderDO::getId, orderId)
+                .eq(ShopOrderDO::getDeleted, DeleteStatus.NOT_DELETED.getValue())
+                .eq(ShopOrderDO::getStatus, OrderStatus.PENDING_PAYMENT.name())
+                .set(ShopOrderDO::getStatus, OrderStatus.PAID.name())
+                .set(ShopOrderDO::getPaidAt, paidAt)
+                .update()) {
+            throw new IllegalStateException("Order could not be marked paid");
+        }
     }
 
     @Override

@@ -8,4 +8,6 @@ import java.util.Map;
 public interface IMenuItemStockService extends IService<MenuItemStockDO> {
 
     Map<Long, Integer> mapAvailableStockByItemIds(Collection<Long> itemIds);
+
+    void deductForOrder(Map<Long, Long> quantitiesByItemId);
 }

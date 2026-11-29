@@ -11,18 +11,26 @@ import io.github.benjaminvsp.coffeeshop.ordercheckout.service.converter.OrderPri
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.OrderLineDTO;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderService {
 
     private final IIdempotencyRecordService idempotencyRecordService;
     private final IShopOrderService shopOrderService;
+    private final IPaymentAttemptService paymentAttemptService;
     private final IShopOrderItemService orderItemService;
     private final OrderPricingConverter converter;
+    private final RedissonClient redissonClient;
 
     public OrderResponse getOrder(String orderId) {
         ShopOrderDO order = shopOrderService.getByCode(orderId);
@@ -50,7 +58,47 @@ public class OrderService {
     }
 
     public ExecutePaymentResponse executePayment(String orderId, ExecutePaymentRequest request, String idempotencyKey) {
-        throw new BusinessException(ErrorCode.PAYMENT_NOT_IMPLEMENTED);
+        byte[] requestHash = idempotencyRecordService.calculatePaymentRequestHash(orderId, request);
+        Optional<ExecutePaymentResponse> replay =
+                idempotencyRecordService.findExecutePaymentReplay(idempotencyKey, requestHash);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        RLock lock = redissonClient.getLock("coffee-shop:order-checkout:payment:" + orderId);
+        try {
+            // Omitting leaseTime enables watchdog renewal throughout the payment flow.
+            if (!lock.tryLock(2, TimeUnit.SECONDS)) {
+                throw new BusinessException(ErrorCode.PAYMENT_IN_PROGRESS);
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.PAYMENT_SERVICE_UNAVAILABLE);
+        } catch (RedisException exception) {
+            throw new BusinessException(ErrorCode.PAYMENT_SERVICE_UNAVAILABLE);
+        }
+
+        try {
+            replay = idempotencyRecordService.findExecutePaymentReplay(idempotencyKey, requestHash);
+            if (replay.isPresent()) {
+                return replay.get();
+            }
+            try {
+                return paymentAttemptService.executePayment(orderId, request, idempotencyKey, requestHash);
+            } catch (DuplicateKeyException exception) {
+                // Different orders can race for the same key. The losing transaction has rolled back.
+                return idempotencyRecordService.findExecutePaymentReplay(idempotencyKey, requestHash)
+                        .orElseThrow(() -> exception);
+            }
+        } finally {
+            // All payment database transactions complete before the Redis lock is released.
+            try {
+                lock.unlock();
+            } catch (IllegalMonitorStateException | RedisException exception) {
+                // Do not replace a committed result or the original business error with a cleanup failure.
+                log.warn("Payment lock release failed; exceptionType={}", exception.getClass().getName());
+            }
+        }
     }
 
     private OrderResponse createOrReplay(CreateOrderRequest request, String idempotencyKey, byte[] requestHash) {
