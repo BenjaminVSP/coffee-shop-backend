@@ -29,6 +29,10 @@ public interface OrderPricingConverter {
     @Mapping(target = "unitPriceMinor", source = "item.priceMinor")
     OrderLineDTO toOrderLineDTO(MenuItemDO item, Integer quantity, Long lineTotalMinor);
 
+    @Mapping(target = "itemId", source = "itemCode")
+    @Mapping(target = "name", source = "itemName")
+    OrderLineDTO toOrderLineDTO(ShopOrderItemDO item);
+
     @Mapping(target = "comboOfferId", source = "offer.id")
     @Mapping(target = "offerCode", source = "offer.code")
     @Mapping(target = "offerName", source = "offer.name")
