@@ -5,3 +5,9 @@ spring:
     url: "jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:your_database}?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
     username: ${DB_USERNAME:your_username}
     password: ${DB_PASSWORD:your_password}
+
+app:
+  redis:
+    address: ${REDIS_ADDRESS:redis://127.0.0.1:6379}
+    password: ${REDIS_PASSWORD:}
+    database: ${REDIS_DATABASE:0}
