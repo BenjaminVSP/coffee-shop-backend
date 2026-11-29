@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.common.enums.DeleteStatus;
 import java.time.LocalDateTime;
 import lombok.Data;
 
@@ -14,7 +15,7 @@ public abstract class BaseDO {
     private Long id;
 
     @TableField("deleted")
-    private Integer deleted = 0;
+    private Integer deleted = DeleteStatus.NOT_DELETED.getValue();
 
     @TableField(value = "created_at", insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime createdAt;
