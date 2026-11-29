@@ -21,11 +21,16 @@
 	<properties>
 		<revision>0.0.1-SNAPSHOT</revision>
 		<java.version>25</java.version>
+		<mybatis-plus.version>3.5.18</mybatis-plus.version>
 	</properties>
 
 	<dependencyManagement>
 		<dependencies>
-			<!-- pending -->
+			<dependency>
+				<groupId>com.baomidou</groupId>
+				<artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+				<version>${mybatis-plus.version}</version>
+			</dependency>
 		</dependencies>
 	</dependencyManagement>
 
