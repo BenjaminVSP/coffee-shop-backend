@@ -17,6 +17,8 @@ public enum ErrorCode {
     NOT_ACCEPTABLE("NOT_ACCEPTABLE", "Requested response media type is not supported.", HttpStatus.NOT_ACCEPTABLE),
     UNSUPPORTED_MEDIA_TYPE("UNSUPPORTED_MEDIA_TYPE", "Request media type is not supported.",
             HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+    PAYMENT_NOT_IMPLEMENTED("PAYMENT_NOT_IMPLEMENTED", "Mock payment is not implemented yet.",
+            HttpStatus.NOT_IMPLEMENTED),
     INTERNAL_ERROR("INTERNAL_ERROR", "An unexpected server error occurred.", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String code;

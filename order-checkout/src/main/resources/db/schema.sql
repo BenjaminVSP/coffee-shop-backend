@@ -128,6 +128,25 @@ CREATE TABLE shop_order_combo_offer (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
   COMMENT = 'Applied order combo offers with immutable pricing snapshots';
 
+CREATE TABLE payment_attempt (
+    id           BIGINT NOT NULL AUTO_INCREMENT COMMENT 'PK',
+    code         CHAR(36) NOT NULL COMMENT 'Unique payment attempt identifier (UUID)',
+    order_id     BIGINT NOT NULL COMMENT 'Internal primary key of shop_order',
+    amount_minor BIGINT NOT NULL COMMENT 'Order total snapshot in integer minor units',
+    currency     CHAR(3) NOT NULL COMMENT 'Order currency snapshot',
+    outcome      VARCHAR(32) NOT NULL COMMENT 'Completed mock payment outcome: APPROVED or DECLINED',
+    completed_at DATETIME(6) NOT NULL COMMENT 'Completion time; matches order paid_at for an approval',
+    deleted      TINYINT NOT NULL DEFAULT 0 COMMENT 'Logical deletion: 0 = not deleted, 1 = deleted',
+    created_at   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT 'Created time',
+    updated_at   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+                 ON UPDATE CURRENT_TIMESTAMP(6) COMMENT 'Last updated time',
+
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_payment_attempt_code (code),
+    KEY ix_payment_attempt_order_id (order_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
+  COMMENT = 'Completed mock payment attempts; idempotent replays do not create new attempts';
+
 CREATE TABLE idempotency_record (
     id              BIGINT NOT NULL AUTO_INCREMENT COMMENT 'PK',
     operation       VARCHAR(32) NOT NULL COMMENT 'Operation scope, e.g. CREATE_ORDER',

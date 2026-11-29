@@ -3,6 +3,8 @@ package io.github.benjaminvsp.coffeeshop.ordercheckout.service;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.common.enums.ErrorCode;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.common.exception.BusinessException;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.CreateOrderRequest;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.ExecutePaymentRequest;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.ExecutePaymentResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject.ShopOrderDO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.converter.OrderPricingConverter;
@@ -45,6 +47,10 @@ public class OrderService {
         }
 
         return createOrReplay(request, idempotencyKey, requestHash);
+    }
+
+    public ExecutePaymentResponse executePayment(String orderId, ExecutePaymentRequest request, String idempotencyKey) {
+        throw new BusinessException(ErrorCode.PAYMENT_NOT_IMPLEMENTED);
     }
 
     private OrderResponse createOrReplay(CreateOrderRequest request, String idempotencyKey, byte[] requestHash) {

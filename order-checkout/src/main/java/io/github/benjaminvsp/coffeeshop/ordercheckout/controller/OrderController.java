@@ -1,6 +1,8 @@
 package io.github.benjaminvsp.coffeeshop.ordercheckout.controller;
 
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.CreateOrderRequest;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.ExecutePaymentRequest;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.ExecutePaymentResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderResponse;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.OrderService;
 import jakarta.validation.Valid;
@@ -36,5 +38,14 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request) {
 
         return orderService.createOrder(request, idempotencyKey);
+    }
+
+    @PostMapping(value = "/api/v1/orders/{orderId}/payments/mock", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ExecutePaymentResponse executePayment(
+            @PathVariable("orderId") UUID orderId,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(min = 8, max = 128) String idempotencyKey,
+            @Valid @RequestBody ExecutePaymentRequest request) {
+
+        return orderService.executePayment(orderId.toString(), request, idempotencyKey);
     }
 }
