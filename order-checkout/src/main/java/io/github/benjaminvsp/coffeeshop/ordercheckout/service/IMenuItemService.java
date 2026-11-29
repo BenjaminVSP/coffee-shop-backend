@@ -11,5 +11,7 @@ public interface IMenuItemService extends IService<MenuItemDO> {
 
     List<MenuItemDTO> listForMenu();
 
+    Map<String, MenuItemDO> mapForOrder(Collection<String> itemCodes);
+
     Map<Long, String> mapEnabledCodesByIds(Collection<Long> itemIds);
 }

@@ -9,6 +9,7 @@ import io.github.benjaminvsp.coffeeshop.ordercheckout.service.IComboOfferService
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.IMenuItemService;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.converter.MenuConverter;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.ComboOfferDTO;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +26,20 @@ public class ComboOfferServiceImpl
 
     private final IMenuItemService itemService;
     private final MenuConverter converter;
+
+    @Override
+    public List<ComboOfferDO> listForOrder(Collection<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return List.of();
+        }
+        return lambdaQuery()
+                .eq(ComboOfferDO::getDeleted, DeleteStatus.NOT_DELETED.getValue())
+                .eq(ComboOfferDO::getActive, ActiveStatus.ACTIVE.getValue())
+                .in(ComboOfferDO::getFirstItemId, itemIds)
+                .in(ComboOfferDO::getSecondItemId, itemIds)
+                .orderByAsc(ComboOfferDO::getId)
+                .list();
+    }
 
     public List<ComboOfferDO> listComboOffers() {
         return lambdaQuery()

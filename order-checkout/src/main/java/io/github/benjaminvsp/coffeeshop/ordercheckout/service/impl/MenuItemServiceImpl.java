@@ -3,6 +3,8 @@ package io.github.benjaminvsp.coffeeshop.ordercheckout.service.impl;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.common.constants.ShopConstants;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.common.enums.DeleteStatus;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.common.enums.ErrorCode;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.common.exception.BusinessException;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject.MenuItemDO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.mapper.MenuItemMapper;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.IMenuCategoryService;
@@ -58,6 +60,31 @@ public class MenuItemServiceImpl
             return converter.toMenuItemDTO(item, categoryCodes.get(item.getCategoryId()),
                     availableStock, available, ShopConstants.CURRENCY);
         }).toList();
+    }
+
+    @Override
+    public Map<String, MenuItemDO> mapForOrder(Collection<String> itemCodes) {
+        if (itemCodes.isEmpty()) {
+            return Map.of();
+        }
+        List<MenuItemDO> items = lambdaQuery()
+                .eq(MenuItemDO::getDeleted, DeleteStatus.NOT_DELETED.getValue())
+                .eq(MenuItemDO::getEnabled, true)
+                .in(MenuItemDO::getCode, itemCodes)
+                .list();
+        Map<Long, String> categoryCodes = categoryService.mapCodesByIds(
+                items.stream().map(MenuItemDO::getCategoryId).distinct().toList());
+        Map<String, MenuItemDO> itemsByCode = items.stream()
+                .filter(item -> categoryCodes.containsKey(item.getCategoryId()))
+                .collect(Collectors.toMap(MenuItemDO::getCode, item -> item));
+        // Compare exact codes even when the database collation ignores case or accents.
+        if (!itemsByCode.keySet().containsAll(itemCodes)) {
+            throw new BusinessException(ErrorCode.INVALID_ITEM);
+        }
+        if (itemsByCode.values().stream().anyMatch(item -> item.getPriceMinor() == null || item.getPriceMinor() < 0)) {
+            throw new IllegalStateException("Invalid catalogue price");
+        }
+        return itemsByCode;
     }
 
     @Override
