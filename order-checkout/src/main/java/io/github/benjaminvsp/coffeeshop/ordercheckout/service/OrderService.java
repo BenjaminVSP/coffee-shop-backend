@@ -2,9 +2,9 @@ package io.github.benjaminvsp.coffeeshop.ordercheckout.service;
 
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.CreateOrderRequest;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderResponse;
-import io.github.benjaminvsp.coffeeshop.ordercheckout.service.dto.OrderPricingDTO;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /** Coordinates order creation without owning entity queries or a write transaction. */
@@ -18,16 +18,24 @@ public class OrderService {
     public OrderResponse createOrder(CreateOrderRequest request, String idempotencyKey) {
         // Basic request and header validation is performed by the controller before entering this method.
         byte[] requestHash = idempotencyRecordService.calculateRequestHash(request);
+
         Optional<OrderResponse> replay = idempotencyRecordService.findCreateOrderReplay(idempotencyKey, requestHash);
+
         if (replay.isPresent()) {
             return replay.get();
         }
 
-        // calculate order amount.
-        OrderPricingDTO pricing = shopOrderService.calculatePrice(request.getItems());
+        return createOrReplay(request, idempotencyKey, requestHash);
+    }
 
-        // TODO: Atomically persist the order, price snapshots and replay record using requestHash and pricing.
-        // TODO: After a competing key insertion rolls back, read the winning record in a new transaction.
-        throw new IllegalStateException("Order persistence is not implemented yet");
+    private OrderResponse createOrReplay(CreateOrderRequest request, String idempotencyKey, byte[] requestHash) {
+        try {
+            return shopOrderService.createOrder(request, idempotencyKey, requestHash);
+        } catch (DuplicateKeyException exception) {
+            // The write transaction has already rolled back. Read the winner using a fresh transaction.
+            // Unrelated unique-key failures remain errors if no matching replay record exists.
+            return idempotencyRecordService.findCreateOrderReplay(idempotencyKey, requestHash)
+                    .orElseThrow(() -> exception);
+        }
     }
 }

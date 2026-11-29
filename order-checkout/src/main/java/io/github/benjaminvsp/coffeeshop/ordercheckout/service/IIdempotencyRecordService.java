@@ -13,4 +13,6 @@ public interface IIdempotencyRecordService extends IService<IdempotencyRecordDO>
     byte[] calculateRequestHash(CreateOrderRequest request);
 
     Optional<OrderResponse> findCreateOrderReplay(String idempotencyKey, byte[] requestHash);
+
+    void saveCreateOrderResult(String idempotencyKey, byte[] requestHash, Long orderId, OrderResponse response);
 }

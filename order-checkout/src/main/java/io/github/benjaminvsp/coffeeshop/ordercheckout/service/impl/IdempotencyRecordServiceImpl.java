@@ -8,15 +8,19 @@ import io.github.benjaminvsp.coffeeshop.ordercheckout.controller.model.OrderResp
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject.IdempotencyRecordDO;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.mapper.IdempotencyRecordMapper;
 import io.github.benjaminvsp.coffeeshop.ordercheckout.service.IIdempotencyRecordService;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,6 +30,8 @@ public class IdempotencyRecordServiceImpl extends ServiceImpl<IdempotencyRecordM
         implements IIdempotencyRecordService {
 
     private static final String CREATE_ORDER = "CREATE_ORDER";
+
+    private static final int MAX_RESPONSE_BYTES = 65_535;
 
     private final JsonMapper jsonMapper;
 
@@ -53,6 +59,7 @@ public class IdempotencyRecordServiceImpl extends ServiceImpl<IdempotencyRecordM
     }
 
     @Override
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Optional<OrderResponse> findCreateOrderReplay(String idempotencyKey, byte[] requestHash) {
         IdempotencyRecordDO record = getByOperationAndKey(CREATE_ORDER, idempotencyKey);
         if (record == null) {
@@ -72,5 +79,25 @@ public class IdempotencyRecordServiceImpl extends ServiceImpl<IdempotencyRecordM
             throw new IllegalStateException("Missing create-order response snapshot");
         }
         return Optional.of(response);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveCreateOrderResult(String idempotencyKey, byte[] requestHash, Long orderId, OrderResponse response) {
+        String responseBody = jsonMapper.writeValueAsString(response);
+        if (responseBody.getBytes(StandardCharsets.UTF_8).length > MAX_RESPONSE_BYTES) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    Map.of("fields", Map.of("items", List.of("Order is too large."))));
+        }
+        IdempotencyRecordDO record = new IdempotencyRecordDO();
+        record.setOperation(CREATE_ORDER);
+        record.setIdempotencyKey(idempotencyKey);
+        record.setRequestHash(requestHash);
+        record.setOrderId(orderId);
+        record.setHttpStatus(HttpStatus.CREATED.value());
+        record.setResponseBody(responseBody);
+        if (!save(record)) {
+            throw new IllegalStateException("Order replay record could not be saved");
+        }
     }
 }
