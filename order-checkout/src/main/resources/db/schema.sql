@@ -135,7 +135,7 @@ CREATE TABLE idempotency_record (
     request_hash    BINARY(32) NOT NULL COMMENT 'SHA-256 of the canonical request payload',
     order_id        BIGINT NOT NULL COMMENT 'Internal primary key of the associated shop_order',
     http_status     SMALLINT NOT NULL COMMENT 'Original HTTP status, e.g. 201 for order creation',
-    response_body   JSON NOT NULL COMMENT 'Original response snapshot used for identical request replay',
+    response_body   TEXT NOT NULL COMMENT 'Original response snapshot used for identical request replay',
     deleted         TINYINT NOT NULL DEFAULT 0 COMMENT 'Logical deletion: 0 = not deleted, 1 = deleted',
     created_at      DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT 'Created time',
     updated_at      DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)

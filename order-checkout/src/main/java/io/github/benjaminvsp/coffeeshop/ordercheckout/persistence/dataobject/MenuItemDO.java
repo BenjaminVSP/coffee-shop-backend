@@ -2,6 +2,7 @@ package io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import io.github.benjaminvsp.coffeeshop.ordercheckout.common.model.BaseDO;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 

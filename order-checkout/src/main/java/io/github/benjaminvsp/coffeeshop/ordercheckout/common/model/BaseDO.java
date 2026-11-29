@@ -1,4 +1,4 @@
-package io.github.benjaminvsp.coffeeshop.ordercheckout.persistence.dataobject;
+package io.github.benjaminvsp.coffeeshop.ordercheckout.common.model;
 
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
